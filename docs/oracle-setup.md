@@ -106,5 +106,104 @@ On the server, start and update with `deploy.sh`, and run one-off commands with 
 |---|---|
 | Deploy now | `bash /opt/siliconics/siliconia_backend/deploy/vm/deploy.sh` |
 | Logs | `cd /opt/siliconics/siliconia_backend && docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.prod.yml logs -f --tail=100` |
-| Backups | `/opt/siliconics/backups` (last 7 nights, 02:45 IST); log in `/var/log/siliconics-backup.log` |
-| Restore a backup | `gunzip -c <file> \| docker compose -f deploy/compose/docker-compose.yml exec -T postgres psql -U siliconia siliconia` |
+| Backups | Every 15 minutes and nightly (02:45 IST) in `/opt/siliconics/backups`, copied off the server when set up (see below); log in `/opt/siliconics/backups/backup.log` |
+| Off-site copies | `bash deploy/vm/run.sh offsite status` |
+| Restore | See "Backups and recovery" below |
+
+## Backups and recovery (M8)
+
+### What is kept where
+
+| What | How often | On the server | Off-site (encrypted) |
+|---|---|---|---|
+| Database dump | every 15 minutes | last 2 hours | 48 hours |
+| Database dump | nightly, 02:45 IST | last 7 nights | 30 days |
+| Uploaded files (product images, KYC) | nightly, only what changed | the `siliconics_media` volume | until 30 days after deletion |
+
+A lost server loses at most 15 minutes of data. Every night at 03:15 IST the restore check downloads
+the newest **off-site** copy, restores it into a scratch database and compares it with live data. The
+admin Health page shows `backup-restore` and `offsite-backup`; `offsite-backup` fails until off-site
+copies are set up, and whenever they are stale or do not restore.
+
+### Set up off-site copies (once, free)
+
+Oracle's Always Free tier includes 20 GB of Object Storage.
+
+1. In the Oracle console: **Storage → Buckets → Create bucket**. Name `siliconics-backups`,
+   Standard tier, leave encryption as Oracle-managed. Note the **namespace** shown on the bucket page
+   and your **region identifier** (for example `ap-mumbai-1`).
+2. **Profile (top right) → User settings → Customer secret keys → Generate secret key**. Name it
+   `siliconics-backup`. Copy the secret at once (Oracle shows it only once); the **Access key** is in
+   the list afterwards.
+3. On the server, add to `deploy/compose/.env` (the values stay on the server):
+
+   ```
+   OFFSITE_S3_ENDPOINT=<namespace>.compat.objectstorage.<region>.oraclecloud.com
+   OFFSITE_S3_REGION=<region>
+   OFFSITE_S3_BUCKET=siliconics-backups
+   OFFSITE_S3_ACCESS_KEY=<access key>
+   OFFSITE_S3_SECRET_KEY=<secret key>
+   ```
+4. Check it: `bash deploy/vm/backup.sh daily` then `bash deploy/vm/run.sh offsite status`.
+
+The bucket is in the same Oracle account as the server, but not on its disk: losing or rebuilding the
+server keeps the copies. Copies are encrypted with `ENCRYPTION_MASTER_KEY` before upload, so they
+cannot be read without it.
+
+### The encryption key: keep a copy (required)
+
+`ENCRYPTION_MASTER_KEY` protects KYC, bank and authenticator data **and every off-site backup**.
+Without it, backups cannot be restored. Keep a copy outside the server:
+
+1. On the server: `grep '^ENCRYPTION_MASTER_KEY=' deploy/compose/.env` and save the value in a
+   password manager entry "Siliconics encryption key" (do not paste it into chat or email).
+2. Check the copy without showing the key: `bash deploy/vm/run.sh admin key-fingerprint` prints a
+   fingerprint such as `7416433f`. Write the fingerprint in the same entry. Each stored value starts
+   with the fingerprint of the key that sealed it, so a wrong key is named in the error.
+
+**Rotate the key** (if it may have leaked, or yearly):
+
+1. `openssl rand -base64 32` gives a new key. In `.env`, move the old key to
+   `ENCRYPTION_PREVIOUS_KEYS=<old key>` and put the new one in `ENCRYPTION_MASTER_KEY`.
+2. Deploy (or restart the API and worker), then `bash deploy/vm/run.sh admin rotate-key --dry-run`
+   and `bash deploy/vm/run.sh admin rotate-key`. It re-encrypts every value and is safe to repeat.
+3. Update the password manager entry with the new key and fingerprint. Keep the old key there too
+   until the oldest off-site backup made with it has expired (30 days), then remove it from
+   `ENCRYPTION_PREVIOUS_KEYS`.
+
+### Restore the database onto a new server
+
+1. Set up the server as in section 5. Put the saved `ENCRYPTION_MASTER_KEY` (and any previous keys)
+   and the `OFFSITE_S3_*` values in `.env` before starting.
+2. Fetch the newest copy (`frequent` for at most 15 minutes lost, `daily` for last night):
+
+   ```bash
+   cd /opt/siliconics/siliconia_backend
+   key=$(bash deploy/vm/run.sh offsite latest frequent)
+   bash deploy/vm/run.sh offsite get "$key" > /tmp/restore.sql.gz
+   gunzip -t /tmp/restore.sql.gz && echo "copy is whole"
+   ```
+3. Stop the app, load the dump, migrate, start:
+
+   ```bash
+   docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.lite.yml stop api worker
+   gunzip -c /tmp/restore.sql.gz | docker exec -i siliconics-postgres-1 psql -U siliconia siliconia
+   bash deploy/vm/run.sh migrate up
+   bash deploy/vm/deploy.sh
+   ```
+
+### Restore uploaded files
+
+```bash
+bash /opt/siliconics/siliconia_backend/deploy/vm/run.sh offsite restore-files /data/media
+```
+
+This writes every file that existed at the last nightly sync back into the media volume, checking each
+against its recorded hash.
+
+### Rollback of a failed deploy
+
+`deploy.sh` records the database schema version before migrating. If the new release is not healthy
+within 3 minutes it stops the API and worker, runs the new release's Down migrations back to that
+version, then starts the previous release. Changes to `deploy.sh` itself apply from the deploy after
+the one that ships them.
