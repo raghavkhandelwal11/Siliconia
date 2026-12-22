@@ -71,7 +71,7 @@ Done when: search and listing stay under 100 ms at 20,000 products, guests get c
 | Guest pages: session calls per page | up to 3 | 0 from the third page view (the first two set the guest mark) | Yes |
 | Catalogue API responses cached at the edge | browser only | Netlify edge, 30 s | Yes |
 | Photo on a product card (live demo photo) | 22 KB | under 2 KB | Yes |
-| Home page time to first byte under 300 ms (live, warm) | 0.83 to 0.93 s | 0.7 to 1.2 s | **No** |
+| Home page time to first byte under 300 ms (live, warm) | 0.83 to 0.93 s | 0.76 to 1.28 s | **No** |
 
 The home page target is not reachable on this setup. The sign-in page, which loads no catalogue data,
 takes 0.6 to 1.1 s as well, so the wait is Netlify's free function building a page for each visitor,
