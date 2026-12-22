@@ -723,7 +723,7 @@ INSERT INTO launch_claims(id, launch_id, account_id, qty, status, held_until) VA
 ### 8.5 Shipping lifecycle (simulated aggregator)
 1. Seller `POST /seller/sub-orders/:id/ship` → `ShippingProvider.CreateShipment` → AWB + label PDF (S3) → sub-order `SHIPPED`.
 2. sim-ship emits signed webhooks over time: `PICKED_UP → IN_TRANSIT (hub scans) → OUT_FOR_DELIVERY → DELIVERED` (or `FAILED_ATTEMPT → RTO`).
-3. `/webhooks/shipping` → dedupe → `tracking_events` insert → status transition (section 10) → outbox `suborder.status_changed`.
+3. `/webhooks/shipping` → dedupe → `tracking_events` insert → status transition (section 10) → outbox `suborder.status_changed`. A scan for a shipment we have not saved yet is refused, so the courier sends it again.
 4. On `DELIVERED`: set `delivered_at`, `return_window_ends_at = delivered_at + 7 days`, set `available_at` on the item's PENDING Electrons lots to the same time, generate the GST invoice, and record COD collected.
 5. On `RTO` (the parcel came back undelivered): the same unwinding as a cancellation. Units go back to stock, a prepaid buyer is refunded what they paid and gets spent Electrons back, and pending Electrons are taken back ([ADR 9](adr/0009-refund-when-undelivered.md)). A replacement that comes back is handled by support.
 

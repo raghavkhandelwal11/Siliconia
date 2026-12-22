@@ -111,7 +111,8 @@ Done when: every money-moving module has tests, a person is alerted to outages, 
 The set-up steps for the two open rows are in the [runbook](oracle-setup.md#alerts-staging-and-automatic-deploys-m10).
 66 places where a module still uses another module's queries are listed in `internal/architecture`; the list may only shrink.
 
-Writing the T10.1 tests uncovered four real faults, all fixed: a prepaid buyer was not refunded, and the units not
+Writing the T10.1 tests uncovered five real faults, all fixed: a courier update that arrived
+before the parcel was saved was lost, which could leave an order on "Shipped"; a prepaid buyer was not refunded, and the units not
 returned to stock, when a parcel came back undelivered; a refund was lost if the payment gateway was down; a membership
 payment that arrived late kept both the membership and the returned Electrons; and the creator reward weights in Admin
 settings were ignored.
