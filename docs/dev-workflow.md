@@ -13,7 +13,7 @@
 - **Three repositories:** code changes go to `Siliconia_Backend` or `Siliconia-Frontend`; docs and the issue tracker stay in `Siliconia`. A pull request in an app repo closes its task with `Closes raghavkhandelwal11/Siliconia#N`.
 - **API changes go backend first:** change `api/openapi.yaml` in the backend, then run `npm run api:sync` in the frontend.
 
-- **Trunk-based:** `main` is protected and always deployable. Every merge to `main` deploys to the prototype automatically.
+- **Trunk-based:** `main` is protected and always deployable. Merges to `main` deploy to staging, and a release tag deploys the live site (section 5).
 - **One task → one branch → one pull request.** Branch names: `feat/<short-name>`, `fix/<short-name>`, `chore/<short-name>`, `docs/<short-name>`.
 - **Small pull requests:** aim for under about 400 changed lines (generated code excluded). Split big features behind a feature flag.
 - **Squash merge** with a Conventional Commit title, e.g. `feat(launch): reserve deal units with Redis gate`.
@@ -28,7 +28,7 @@
 | Database migrations clash | Files are named by UTC timestamp, e.g. `db/migrations/20261124T101500_add_launch_claims.sql`. Never edit a merged migration; add a new one. Use expand/contract: add the new column or table first, switch the code, remove the old one in a later PR. CI lints migrations. |
 | Generated code conflicts | `sqlc` output and the TypeScript API client are regenerated, never hand-merged. On conflict: take either side, rerun `make generate`, commit. CI fails if generated code is out of date. |
 | Front end and back end built at the same time | Change `api/openapi.yaml` first in its own small PR. Both sides then build against the merged contract; the web app uses mocked responses from the spec until the endpoint exists. |
-| Unfinished features | Merge behind a feature flag (off by default) instead of keeping long-lived branches. |
+| Unfinished features | Merge behind a feature switch (Admin → Settings, `internal/features`), set to off, instead of keeping long-lived branches. |
 | Shared test data | Tests create their own data with unique IDs and clean up; nothing depends on test order. |
 
 ## 3. Continuous integration
@@ -48,7 +48,7 @@ Every push to a pull request runs `ci.yml`. Jobs run **in parallel**; outdated r
 
 Path filters skip jobs whose code did not change (a docs-only PR runs in about a minute).
 
-**Other workflows:** `deploy.yml` (push to `main` → prototype, automatic rollback), `nightly.yml` (all browsers, load test, 5,000-buyer oversell test, ZAP scan), `deploy-sha` (manual rollback to any earlier build).
+**Other workflows:** `deploy.yml` (staging on merge, live on a tag), `nightly.yml` (all browsers, load test, 5,000-buyer oversell test, ZAP scan).
 
 **Run CI locally before pushing:**
 
@@ -76,8 +76,15 @@ Tests must be deterministic: fake clock for time-based rules, seeded data, simul
 
 ## 5. Deploying and rolling back
 
-- Merge to `main` → images built and pushed to GHCR → deployed to the prototype VM → migrations → smoke and synthetic checks → automatic rollback on failure (LLD 17.1).
-- Manual rollback: run **deploy-sha** with an earlier commit SHA. Migrations are expand/contract, so the previous version keeps working.
+- **Staging:** merge to `main` → image built and pushed to GHCR → deployed to staging (when `STAGING_ENABLED` is `true`).
+- **Live:** tag a commit on `main` and push the tag (when `DEPLOY_ENABLED` is `true`):
+
+  ```bash
+  git tag v1.0.0 && git push origin v1.0.0
+  ```
+
+- **Go back:** GitHub → Actions → deploy → Run workflow, with the earlier tag. Migrations are expand/contract, so older code runs on the newer schema. An unhealthy release rolls back by itself.
+- **By hand**, on the server: `bash deploy/vm/deploy.sh [version]`. Setting this up: [runbook](oracle-setup.md#alerts-staging-and-automatic-deploys-m10).
 - The admin health monitor and UptimeRobot alert on failures after deploy.
 
 ## 6. Secrets and data

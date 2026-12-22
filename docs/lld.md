@@ -70,17 +70,18 @@ The two app folders sit inside the docs checkout but are separate Git repositori
 
 **Backend (`Siliconia_Backend`)**
 ```
-cmd/            api · worker · migrate · seed · sim-notify (later: sim-pay, sim-ship, sim-payout, sim-kyc)
+cmd/            api · worker · migrate · seed · demo · admin · offsite · sim-notify · sim-pay · sim-ship · sim-payout · sim-kyc
 internal/
-  platform/     config · httpx (errors, middleware) · db · redisx · ratelimit · outbox · jobs · migrate · logx
-                (later: authn, authz, idempotency, money, clock, audit, otel, storage, crypto)
-  provider/     messaging (sim, log) · later payment, shipping, payout, kyc, oauth; each: interface + sim
-  sim/          simulator servers (notify today)
-  server/       router (middleware order 4.1)    health/   liveness + readiness
+  platform/     config · httpx (errors, middleware) · db · ratelimit · outbox · jobs · migrate · logx (logs, Sentry) ·
+                crypto · keyrotate · storage · imaging · whsig (webhook signatures)
+  provider/     messaging · payment · shipping · payout · kyc; each: interface + simulator (messaging also Brevo)
+  sim/          the simulator servers
+  server/       router (middleware order 4.1)    webapi/   helpers the handlers share    health/   liveness + readiness
   store/        sqlc-generated queries
-  <module>/     auth · catalogue · cart · checkout · order · launch · electrons · membership · review ·
-                creator · promoter · seller · payout · discovery · notify · admin · report · legal
-                each: handler.go  service.go  model.go  events.go  *_test.go
+  <area>/       auth · catalogue · product · search · pdp · cart · checkout · payment · orders · shipping · returns ·
+                issues · electrons · membership · launch · reviews · programmes (creators, promoters, pools, cash-out) ·
+                seller · notify · admin (console, payouts, legal, health) · privacy · features · offsite · clienterrors
+  architecture/ the test that keeps the areas apart
 db/             migrations (goose, timestamp-named) · queries (sqlc)
 api/openapi.yaml  source of truth for the HTTP contract
 deploy/compose/   docker-compose.yml · Caddyfile · .env.example   (later: bootstrap.sh, backups)
@@ -92,17 +93,17 @@ app/            (public) (auth) (buyer) (seller) (creator) (promoter) (admin) ·
 components/     shell/ (header, footer, banners, bottom nav) · ui/ (design system) · system/ · <feature>/
 lib/api/        openapi.yaml (copied from the backend) · schema.d.ts (generated) · client.ts
 messages/       en.json (all UI text, A-01)          i18n/   next-intl config
-test/           Vitest setup          (later: e2e/ Playwright)
+test/           Vitest setup          e2e/   Playwright journeys
 ```
 
-**Module rules:** `handler → service → repo`. A module may call another module only through its `service` interface (no cross-module SQL). Side effects that cross modules (notifications, Electrons, payouts) are triggered by **domain events through the outbox**, not direct calls, except inside one DB transaction where a synchronous service call is required (e.g. checkout holding Electrons).
+**Module rules:** `handler → service → repo`. A module may call another module only through its `service` interface (no cross-module SQL). `internal/architecture` checks this against `db/queries/<area>.sql`; the uses that existed when it was added (M10) are listed there and may only shrink. In the web app, ESLint stops `lib/` importing screens. Side effects that cross modules (notifications, Electrons, payouts) are triggered by **domain events through the outbox**, not direct calls, except inside one DB transaction where a synchronous service call is required (e.g. checkout holding Electrons).
 
 ---
 
 ## 4. Cross-cutting design
 
 ### 4.1 HTTP middleware order (api)
-`RequestID → Recover → OTel trace + structured log → SecurityHeaders → CORS → RealIP → RateLimit → Session (authn) → ActingRole → AuthZ guard → Idempotency (mutating routes that need it) → Handler`
+`RequestID → Recover → structured log (OTel trace planned) → SecurityHeaders → CORS → RealIP → RateLimit → Session (authn) → ActingRole → AuthZ guard → Idempotency (mutating routes that need it) → Handler`
 
 ### 4.2 Authentication
 | Item | Design |
@@ -157,6 +158,8 @@ test/           Vitest setup          (later: e2e/ Playwright)
 | `verified_tag.threshold_paise` | 40000000 | `pow.weights` | `{units: 0.6, rating: 0.4}` |
 | `ratelimit.*` | per TRS 8.5 | `refund.reissue_expiry_days` | 30 |
 
+**Feature switches** are config rows named `features.<name>`: `{"mode": "on" | "off" | "percent" | "accounts", …}`. `GET /features` answers for the caller; guests have only what is on for everyone ([ADR 10](adr/0010-feature-switches.md)).
+
 `categories.commission_bps` and `categories.gst_rate_bps` live on the category (Q-01).
 
 **Deployment settings (environment variables, not admin-editable).** These pick the provider adapter, so every outside service in this build is free ([free-services.md](free-services.md)):
@@ -169,7 +172,9 @@ test/           Vitest setup          (later: e2e/ Playwright)
 | `STORAGE_ENDPOINT`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_BUCKET_*` | SeaweedFS or R2 (S3 API) |
 | `ENCRYPTION_MASTER_KEY` | secret on the VM |
 | `FEATURE_TEST_INBOX` | `true` (password `TEST_INBOX_PASSWORD`) |
-| `OTEL_EXPORTER_OTLP_ENDPOINT`, `SENTRY_DSN` | Grafana Cloud free, Sentry free |
+| `ALERT_EMAIL` | where incidents are emailed (needs `BREVO_API_KEY`, `EMAIL_FROM`); empty: off |
+| `SENTRY_DSN` | Sentry free; empty: off |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | planned, not read yet |
 | `APP_MODE` | `prototype` (a later `production` mode refuses to start while any provider is `sim` or the test inbox is on) |
 
 ---
@@ -720,9 +725,12 @@ INSERT INTO launch_claims(id, launch_id, account_id, qty, status, held_until) VA
 2. sim-ship emits signed webhooks over time: `PICKED_UP → IN_TRANSIT (hub scans) → OUT_FOR_DELIVERY → DELIVERED` (or `FAILED_ATTEMPT → RTO`).
 3. `/webhooks/shipping` → dedupe → `tracking_events` insert → status transition (section 10) → outbox `suborder.status_changed`.
 4. On `DELIVERED`: set `delivered_at`, `return_window_ends_at = delivered_at + 7 days`, set `available_at` on the item's PENDING Electrons lots to the same time, generate the GST invoice, and record COD collected.
+5. On `RTO` (the parcel came back undelivered): the same unwinding as a cancellation. Units go back to stock, a prepaid buyer is refunded what they paid and gets spent Electrons back, and pending Electrons are taken back ([ADR 9](adr/0009-refund-when-undelivered.md)). A replacement that comes back is handled by support.
 
 ### 8.6 Return / replacement and refund
 `POST /order-items/:id/returns` (check `now ≤ return_window_ends_at`, `RETURN_WINDOW_CLOSED` otherwise) → seller/admin decision → `ShippingProvider.CreateReturnPickup` → `PICKED_UP` → `RECEIVED` (QC) → **RETURN:** refund = `line_total − electrons_spent×100` to the original method via `PaymentProvider.Refund`, plus `electrons_spent` restored as Electrons; reverse the item's `electrons_earned` (lot → `REVERSED`), reverse creator/promoter accruals tied to the item; item `RETURNED`. **REPLACE:** a zero-value replacement sub-order is created and shipped; Electrons are untouched. COD refunds go to a bank account the buyer provides (simulated payout). Returned launch-stock units go to a quarantine lot pending Q-08.
+
+**Sending refunds (M10).** Every refund is recorded in the transaction that causes it (`refunds`, `REQUESTED`) and sent to the gateway after commit. If the gateway is down or the server stops, `payments:retry-refunds` sends it again every 2 minutes with back-off (up to an hour between tries); the reference makes repeats harmless. A refund that failed, or is unsent after 3 tries, opens the `refunds` incident.
 
 ### 8.7 Electrons lifecycle
 ```mermaid
@@ -772,8 +780,8 @@ For each `reward_pools` row for the closed month with `size > 0`: load creator r
 ### 8.12 Health monitoring
 - Scheduler enqueues `health.run` every 5 min. Each check runs as synthetic account `health+<check>@siliconics.internal` against the public API, with header `X-Synthetic: <signed token>` so that the API forces `is_synthetic=true` on everything it creates.
 - Checks: `home`, `search`, `pdp`, `otp_signup` (sim SMS returns fixed code for the reserved test number), `otp_signin`, `google_config` (OIDC discovery reachable), `cart_add`, `checkout_sim_pay` (hidden synthetic product with unlimited lot), `order_cancel`, `seller_dashboard`, `creator_dashboard`, `admin_health_self`.
-- Results → `synthetic_runs` + OTel metrics. 2 consecutive failures of one check → incident + `health.check_failed` → alert all admins on all channels.
-- Health dashboard reads `synthetic_runs`, Prometheus metrics (rps, p50/p95/p99, 5xx rate, payment success, queue depth, DB/Redis health) and shows 30-day uptime.
+- Results → `synthetic_runs` (OTel metrics planned). 2 consecutive failures of one check → incident + `health.check_failed` → alert all admins on all channels, and by real email to `ALERT_EMAIL` when it is set (once when it opens, once when it is over).
+- Health dashboard reads `synthetic_runs` and the database (planned: Prometheus metrics (rps, p50/p95/p99, 5xx rate, payment success, queue depth, DB/Redis health)) and shows 30-day uptime.
 
 ---
 
@@ -963,6 +971,8 @@ JS ≤ 200 KB gzip per buyer route; LCP < 2.5 s (Moto G-class, 4G); images via `
 
 ## 16. Observability
 
+> **Built today:** JSON logs on the server, the health checks and incidents of 8.12, incident emails, and errors to Sentry (API, worker and web app, without personal data; the web app reports through `POST /client-errors`). UptimeRobot watches from outside once its monitors exist. **Planned, not built:** Grafana Alloy and Cloud, Prometheus metrics, OpenTelemetry tracing (`trace_id`), and the alerts below that need metrics. The bullets below describe the full design.
+
 - **Where it goes**: Grafana Alloy (OpenTelemetry collector) on the VM → Grafana Cloud free tier (logs, metrics, traces; about 14 days), Sentry free for errors, UptimeRobot free for an outside check every 5 minutes.
 - **Logs**: JSON (`ts, level, msg, request_id, trace_id, account_id(hashed), role, route, status, latency_ms`) → Grafana Cloud (Loki), about 14 days.
 - **Metrics** (Prometheus names): `http_requests_total{route,status}`, `http_request_duration_seconds` (histogram), `launch_reserve_total{result}`, `launch_deal_remaining{launch}`, `checkout_orders_total{method,result}`, `payment_webhook_lag_seconds`, `outbox_backlog`, `asynq_queue_size{queue}`, `electrons_liability{state}`, `synthetic_check_success{check}`, `provider_calls_total{provider,op,result}`.
@@ -1021,6 +1031,7 @@ Total is about 11 GB, leaving headroom on the 24 GB VM.
 | Local | Developer machine, `docker compose up` | Seed data (`cmd/seed`) | All simulated, email to the test inbox |
 | CI | GitHub Actions runner, throw-away stack per job | Seed data | All simulated |
 | Preview (optional) | Vercel Hobby preview of `web` per pull request, `/api/*` proxied to the prototype | Prototype test data | As prototype; for reviewing UI changes only |
+| Staging | A second free VM, once it exists; every merge to `main` | Seed and demo data | As prototype |
 | Prototype | Free VM (17.1) | Test data, synthetic records flagged | Simulators + Brevo email + real Google sign-in |
 
 ### 17.3 Continuous integration (parallel)
@@ -1030,7 +1041,8 @@ Workflows in `.github/workflows/` (details and team rules in [dev-workflow.md](d
 | Workflow | Trigger | Jobs (run in parallel unless noted) |
 |---|---|---|
 | `ci.yml` | every pull request and push to a PR branch | `lint-go` (golangci-lint) · `lint-web` (ESLint, Prettier, `tsc`) · `unit-go` (`go test -race`, coverage gate 80% on core modules) · `unit-web` (Vitest) · `integration` (PostgreSQL 16 + Redis 7 service containers, simulators) · `contract` (OpenAPI lint, `sqlc diff`, generated client diff, migration lint) · `e2e` (full Compose stack, Playwright split into 3 shards, Chromium) · `security` (govulncheck, `npm audit`, gitleaks, Trivy) · `build` (images built, not pushed) → `ci-success` (single required check that waits for all) |
-| `deploy.yml` | push to `main` | Build multi-arch images → push to GHCR → deploy to prototype (17.1) → smoke + synthetic checks → automatic rollback |
+| `images.yml` | push to `main` | Build the image and push it to GHCR |
+| `deploy.yml` | after `images`; a tag `v*`; by hand | Staging on every merge (`STAGING_ENABLED`); production on a release tag or a version chosen by hand (`DEPLOY_ENABLED`); `deploy.sh` checks health and rolls back by itself |
 | `nightly.yml` | daily (weekdays) | Playwright on Chromium, Firefox and WebKit · k6 load test against local Compose · 5,000-buyer oversell test · OWASP ZAP baseline against local Compose |
 | `jobs-tick.yml` | every 10 min, fallback hosting only | Calls `/internal/jobs/tick` |
 

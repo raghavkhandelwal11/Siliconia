@@ -98,6 +98,24 @@ Done when: every money-moving module has tests, a person is alerted to outages, 
 | T10.9 | **Documentation.** Write a proper docs-repo README, an ADR folder with the main decisions so far, and Markdown copies of the BRD and TRS. Mark the LLD's unbuilt parts (OpenTelemetry tracing) as planned, and write a CONTRIBUTING and onboarding guide. | Docs, E5 | Docs | P2 · S |
 | — | **Bus factor of one.** Needs more people; T10.9's onboarding guide makes it easier for someone to join. | E5 | — | **Skip (not code)** |
 
+**Results (22 Dec 2026).**
+
+| Goal | Before | After | Met |
+| --- | --- | --- | --- |
+| Tests on the money modules (statements covered) | orders 82%, returns 75%, membership 62%, shipping 73% | 82%, 78%, 79%, 77% | Yes |
+| Tests on reviews, issues, notifications, creators and promoters | 74%, 80%, 51%, 71% | 86%, 82%, 81%, 81% | Yes |
+| A person is alerted to outages | messages to the test inbox only | email and Sentry are built and tested | **Needs your sign-ups** |
+| Changes reach staging before the live site | deploys by hand | staging on merge, live on a tag, one command to go back | **Needs the second server** |
+| Code by business area | files named after milestones | one folder per area, checked on every pull request | Yes |
+
+The set-up steps for the two open rows are in the [runbook](oracle-setup.md#alerts-staging-and-automatic-deploys-m10).
+66 places where a module still uses another module's queries are listed in `internal/architecture`; the list may only shrink.
+
+Writing the T10.1 tests uncovered four real faults, all fixed: a prepaid buyer was not refunded, and the units not
+returned to stock, when a parcel came back undelivered; a refund was lost if the payment gateway was down; a membership
+payment that arrived late kept both the membership and the returned Electrons; and the creator reward weights in Admin
+settings were ignored.
+
 ## Findings already addressed
 
 - **P3 pools equal the DB limit:** the live server already runs `DATABASE_MAX_CONNS=10`. T7.1 makes it the default.

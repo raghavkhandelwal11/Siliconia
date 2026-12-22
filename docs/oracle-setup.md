@@ -214,3 +214,59 @@ bash /opt/siliconics/siliconia_backend/deploy/vm/run.sh admin resize-images
 within 3 minutes it stops the API and worker, runs the new release's Down migrations back to that
 version, then starts the previous release. Changes to `deploy.sh` itself apply from the deploy after
 the one that ships them.
+
+## Alerts, staging and automatic deploys (M10)
+
+Everything here is free, needs no card, and stays off until its settings exist.
+
+### Incident emails (Brevo)
+
+1. Sign up at [brevo.com](https://www.brevo.com) and, under **Senders**, add and confirm the address alerts come from.
+2. Under **SMTP & API → API keys**, create a key.
+3. On the server, edit `/opt/siliconics/siliconia_backend/deploy/compose/.env` and set `BREVO_API_KEY`, `EMAIL_FROM` (the
+   confirmed address) and `ALERT_EMAIL` (who is told). Leave `PROVIDER_EMAIL=sim`, so customer messages stay in the test inbox.
+4. Run `bash deploy/vm/deploy.sh` to restart with the new settings.
+
+### Errors (Sentry)
+
+1. Sign up at [sentry.io](https://sentry.io) on the Developer plan and create one project of type **Go**.
+2. Set `SENTRY_DSN` in the same `.env` to the project's DSN and run `deploy.sh`. Web app errors arrive in the same project.
+
+### Outside watch (UptimeRobot)
+
+At [uptimerobot.com](https://uptimerobot.com) add two HTTP monitors, every 5 minutes, alerting your email:
+`https://siliconics.duckdns.org/api/v1/readyz` and the web app's home page. Only an outside watch notices when the whole server is down.
+
+### Staging server
+
+1. In Oracle Cloud, create a second **VM.Standard.E2.1.Micro** in the same way as the first (sections above), when there is capacity.
+2. Give it its own DuckDNS name and run the same bootstrap. Its `.env` has its own keys: never copy the live ones.
+3. Allow GitHub to deploy to it, from your computer in the backend folder:
+
+   ```bash
+   bash deploy/vm/ci-key.sh staging <address> ~/.ssh/siliconics_oracle
+   ```
+
+4. Switch it on:
+
+   ```bash
+   gh variable set STAGING_ENABLED -b true -R raghavkhandelwal11/Siliconia_Backend
+   ```
+
+### Live deploys from a tag
+
+```bash
+bash deploy/vm/ci-key.sh production 161.118.171.9 ~/.ssh/siliconics_oracle
+```
+
+```bash
+gh variable set DEPLOY_ENABLED -b true -R raghavkhandelwal11/Siliconia_Backend
+```
+
+`ci-key.sh` makes a key that can only start a deploy, and stores it in GitHub without showing it. From then on, pushing a tag
+such as `v1.0.0` deploys it, and running the `deploy` workflow with an older tag goes back.
+
+### Appearing in search engines
+
+When test mode ends, set `SITE_INDEXING=true` (and `SITE_URL`, with your own domain) in Netlify's environment variables and
+redeploy. Until then robots rules ask search engines to stay away.
