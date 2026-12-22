@@ -63,6 +63,24 @@ Done when: search and listing stay under 100 ms at 20,000 products, guests get c
 | T9.4 | **Right-sized images.** Generate 160, 480 and 960 px WebP versions at upload (with a backfill for existing images) and serve them with `srcset` / `next/image`. Product images get the product name as alt text. Move leaf components back to server components where possible. | P5, a11y | Both | P1 · M |
 | — | **More than one server.** Live capacity is limited to one small free VM (123 req/s against a 1,000 req/s launch target). T9.1–T9.4 raise what that one VM handles. Real horizontal scale needs a paid host. | P1 | — | **Skip (paid)** |
 
+**Results (22 Dec 2026).**
+
+| Goal | Before | After | Met |
+| --- | --- | --- | --- |
+| Search and listing at 20,000 products (database time on a laptop, no cache, median) | up to 1,794 ms | 4 to 38 ms | Yes |
+| Guest pages: session calls per page | up to 3 | 0 from the third page view (the first two set the guest mark) | Yes |
+| Catalogue API responses cached at the edge | browser only | Netlify edge, 30 s | Yes |
+| Photo on a product card (live demo photo) | 22 KB | under 2 KB | Yes |
+| Home page time to first byte under 300 ms (live, warm) | 0.83 to 0.93 s | 0.7 to 1.2 s | **No** |
+
+The home page target is not reachable on this setup. The sign-in page, which loads no catalogue data,
+takes 0.6 to 1.1 s as well, so the wait is Netlify's free function building a page for each visitor,
+not our server (a live search answers in about 0.06 s after connecting). Reaching 300 ms needs either
+whole pages cached at the edge, which means giving up the per-visit script nonce from T7.7, or paid
+hosting nearer to visitors.
+
+To repeat the search measurement: `make perf-search` in the backend repository.
+
 ## M10 Quality, operations and maintainability
 
 Done when: every money-moving module has tests, a person is alerted to outages, changes reach a staging server before production, and code is organised by business area.

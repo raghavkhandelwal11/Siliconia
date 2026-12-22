@@ -201,6 +201,13 @@ bash /opt/siliconics/siliconia_backend/deploy/vm/run.sh offsite restore-files /d
 This writes every file that existed at the last nightly sync back into the media volume, checking each
 against its recorded hash.
 
+The smaller photo copies (160, 480 and 960 px) are restored too. If any are missing, the shop shows
+the original photo; create the missing copies with:
+
+```bash
+bash /opt/siliconics/siliconia_backend/deploy/vm/run.sh admin resize-images
+```
+
 ### Rollback of a failed deploy
 
 `deploy.sh` records the database schema version before migrating. If the new release is not healthy
