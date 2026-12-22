@@ -104,7 +104,7 @@ Done when: every money-moving module has tests, a person is alerted to outages, 
 | --- | --- | --- | --- |
 | Tests on the money modules (statements covered) | orders 82%, returns 75%, membership 62%, shipping 73% | 82%, 78%, 79%, 77% | Yes |
 | Tests on reviews, issues, notifications, creators and promoters | 74%, 80%, 51%, 71% | 86%, 82%, 81%, 81% | Yes |
-| A person is alerted to outages | messages to the test inbox only | email and Sentry are built and tested | **Needs your sign-ups** |
+| A person is alerted to outages | messages to the test inbox only | email and Sentry are built, tested against stand-ins only | **Needs your sign-ups** |
 | Changes reach staging before the live site | deploys by hand | staging on merge, live on a tag, one command to go back | **Needs the second server** |
 | Code by business area | files named after milestones | one folder per area, checked on every pull request | Yes |
 
