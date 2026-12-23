@@ -153,7 +153,7 @@ Done when: every money-moving module has tests, a person is alerted to outages, 
 | Code by business area | files named after milestones | one folder per area, checked on every pull request | Yes |
 
 The set-up steps for the two open rows are in the [runbook](oracle-setup.md#alerts-staging-and-automatic-deploys-m10).
-66 places where a module still uses another module's queries are listed in `internal/architecture`; the list may only shrink.
+`internal/architecture` listed 66 places where a module used another module's queries; all are gone since 23 Dec 2026.
 
 Writing the T10.1 tests uncovered five real faults, all fixed: a courier update that arrived
 before the parcel was saved was lost, which could leave an order on "Shipped"; a prepaid buyer was not refunded, and the units not
@@ -170,13 +170,13 @@ The overall score is the mean of 15 areas. It counts Modularity as 6, from the f
 | --- | --- |
 | N1 (new, Low): search slow just after a bulk load | Fixed: the first search after a bulk load refreshes the table's statistics. Text searches at 20,000 products went from 152–199 ms to 10–41 ms |
 | Privacy: internal IDs show when they were made | Fixed for new accounts, orders, payments, returns, issues, reviews, addresses, claims, memberships and grievances. Older rows keep their IDs |
-| P4: slow first visit | Better: the health check opens the home page every 5 minutes. A visit after 5 idle minutes takes about 2.3 s; after longer gaps it took 3 to 5.6 s |
-| E4: images not signed | Built: images are signed from the first merge after this change |
+| P4: slow first visit | Better: public pages now come from Netlify's cache ([decision 12](adr/0012-cached-pages-with-a-nonce.md)). Measured from India on the deploy preview: 0.12 s to the first byte for each further page (was 0.45 s) and about 0.9 s for a new visitor, most of it the connection. The first visit after 9 idle minutes took 2.1 s |
+| E4: images not signed | Fixed: the image live since 23 Dec is signed, and the signature verifies |
 | Listing.tsx is 544 lines | Fixed: split into five files, the largest 253 lines |
 | Nightly journeys | Not in the report: the admin journey had failed since 22 Dec, because the test did not know about the setup code from T7.4. Repaired |
-| E3: automated deploy off | Owner: create the deploy key and add the GitHub secrets (#92) |
+| E3: automated deploy off | Built. The owner has chosen to keep releases manual for now |
 | E2: no central log store | Owner: Sentry sign-up (#91) |
-| A1: 66 cross-module queries | Next: needs real changes to how checkout, returns and shipping share data. Wrapping the queries in functions would lower the count without separating the modules |
+| A1: 66 cross-module queries | Fixed: none left, and CI allows none. Stock, the audit log and webhook de-duplication became modules of their own, and no table is changed by two modules except the order tables, which checkout creates and orders runs ([decision 11](adr/0011-modules-own-their-tables.md)) |
 | L5, A4 (staging), P1, E5, web address | Unchanged: they need the end of the demo, a second server, paid hosting, more people, or the owner's decision |
 
 ## Status of every finding
@@ -204,14 +204,14 @@ Checked on 22 Dec 2026 against the code on main, the live site and the results a
 | **P3** Pools equal the database limit | Fixed | 10 + 10 of 40 connections |
 | **P4** Home page not cached | Partly | Its data is cached and guest sign-in calls are gone. The first byte still takes about 1.1 s, and longer after a quiet spell |
 | **P5** Unoptimised images | Partly | Images are sized for where they are shown. The number of client components did not go down: 80 of 186 files (the report counted 75 of about 180) |
-| **A1** Every module can reach every table | Partly | A check stops new cases; 66 existing ones remain |
+| **A1** Every module can reach every table | Fixed | Two checks refuse it: a module runs only its own queries and changes only its own tables. The generated package is still shared, and some reads join other tables |
 | **A2** Folders named after milestones | Fixed | Named by business area |
 | **A3** Large files | Fixed | The three named files are split. The largest file is now `launch.go`, 750 lines |
 | **A4** No feature switches or staging | Partly | Switches are live; staging waits for the second server |
 | **E1** Money modules untested | Fixed | 77 to 86% of statements covered |
 | **E2** Nobody is alerted | Partly | Outage emails work. No Sentry, UptimeRobot or central log store yet |
-| **E3** Automated deploy off | Open | Built; needs the GitHub secrets and settings |
-| **E4** Unpinned tooling | Partly | Tools pinned, SBOM and coverage in CI. Images carry provenance but are not signed |
+| **E3** Automated deploy off | Open | Built; the owner keeps releases manual for now |
+| **E4** Unpinned tooling | Fixed | Tools pinned, SBOM and coverage in CI, images signed since 23 Dec |
 | **E5** One contributor | Accepted | The onboarding guide helps the next person |
 
 Findings without a number:
@@ -220,7 +220,7 @@ Findings without a number:
 | --- | --- | --- |
 | Data rights and grievances | Fixed | T8.6 and T8.7 |
 | Sign-up reveals registered numbers | Fixed | Generic message, and the owner of the number is told by SMS |
-| UUIDv7 shows creation time | Partly | Customers see short random order numbers; internal IDs are still UUIDv7 |
+| UUIDv7 shows creation time | Fixed for new records | Random IDs since 23 Dec; older records keep theirs |
 | Accessibility and usability | Fixed | Colour picker, typo suggestions, admin link, alt text, small controls and error #418 |
 | Brand name and search engines | Partly | "Siliconics" is used across the site; the web address is undecided. Indexing stays off while the site is a demo |
 | Documentation | Fixed | T10.9 |

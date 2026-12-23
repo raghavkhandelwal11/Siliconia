@@ -1,10 +1,10 @@
-# 7. A script nonce on every page, no whole-page caching
+# 7. A script nonce on every page
 
-22 Dec 2026 · Accepted
+22 Dec 2026 · Accepted · caching part replaced by [12](0012-cached-pages-with-a-nonce.md) on 23 Dec 2026
 
 ## Situation
 
-The assessment (L7) asked for a strict content security policy. A fresh nonce per visit means a page cannot be cached whole at the edge.
+The assessment (L7) asked for a strict content security policy. A fresh nonce per visit means a page cannot simply be cached whole at the edge.
 
 ## Decision
 

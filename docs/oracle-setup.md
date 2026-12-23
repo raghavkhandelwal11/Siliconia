@@ -4,7 +4,7 @@ Two ways, both Always Free:
 
 | | **Lite** (recommended while Ampere is out of capacity) | **Full** |
 |---|---|---|
-| Shape | AMD **VM.Standard.E2.1.Micro** (1 GB, ⅛ core) | Ampere **VM.Standard.A1.Flex** (1–4 cores, 6–24 GB) |
+| Shape | AMD **VM.Standard.E2.1.Micro** (1 GB, ⅛ core) | Ampere **VM.Standard.A1.Flex** (up to 2 cores, 12 GB free) |
 | Runs | Backend only; the web app stays on **Netlify** | Backend and web app |
 | Memory used | ~160 MB idle, ~315 MB under load | ~0.5 GB |
 | Images | Downloaded from GHCR (built by GitHub Actions) | Built on the server |
@@ -32,8 +32,8 @@ TCP port **80** and TCP port **443**, source `0.0.0.0/0`.
 generation → VM.Standard.E2.1.Micro** ("Always Free-eligible"). Networking and SSH key as below.
 
 **Full:**
-- Image: **Canonical Ubuntu 24.04** (aarch64). Shape: **Ampere VM.Standard.A1.Flex**, 4 OCPU / 24 GB
-  (2 / 12 is enough if 4 is out of capacity).
+- Image: **Canonical Ubuntu 24.04** (aarch64). Shape: **Ampere VM.Standard.A1.Flex**, **2 OCPU / 12 GB**.
+  That is the whole free allowance since 2026 (it was 4 / 24); anything above it is charged on a Pay As You Go account.
 - Networking: `siliconics-vcn`, its **public** subnet, **Assign a public IPv4 address** ticked.
 - SSH key: paste the contents of `~/.ssh/siliconics_oracle.pub` from the Mac.
 - "Out of capacity": retry later (early morning or late night), try 2 OCPU, or upgrade to Pay As You Go.
