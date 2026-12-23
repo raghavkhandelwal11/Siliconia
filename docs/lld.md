@@ -998,7 +998,7 @@ JS ≤ 200 KB gzip per buyer route; LCP < 2.5 s (Moto G-class, 4G); images via `
 
 Simulator webhooks reach the API over the internal Docker network, never through the public address.
 
-**Machine:** Oracle Cloud Always Free Ampere A1 VM: 4 ARM cores, 24 GB RAM, Ubuntu 24.04 (arm64), 100–200 GB block volume, Mumbai or Hyderabad region (TRS A-18, Q-09). CI builds multi-arch images (`linux/arm64` and `linux/amd64`).
+**Machine:** Oracle Cloud Always Free Ampere A1 VM: 2 ARM cores, 12 GB RAM (the free allowance since 2026; it was 4 and 24 GB), Ubuntu 24.04 (arm64), 100–200 GB block volume, Mumbai or Hyderabad region (TRS A-18, Q-09). CI builds multi-arch images (`linux/arm64` and `linux/amd64`).
 
 **Docker Compose services** (memory limits keep one service from starving the rest):
 
