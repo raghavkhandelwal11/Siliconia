@@ -25,7 +25,7 @@
 
 | Topic | Rule |
 |---|---|
-| IDs | UUIDv7 (time-ordered) for all primary keys. Human-facing numbers: orders `SX-YYMMDD-NNNNNN`, invoices `<SELLERCODE>/<FY>/<seq>`. |
+| IDs | Random UUIDv4 for records that belong to a person (accounts, orders, payments, returns, reviews), so an ID does not show when it was made; UUIDv7 (time-ordered) for internal rows. Human-facing numbers: orders `SX-YYMMDD-NNNNNN`, invoices `<SELLERCODE>/<FY>/<seq>`. |
 | Money | `bigint` **paise**. Never floats. Display formatting only in the web app (`₹1,20,000`). |
 | Electrons | `int`, whole units. 1 Electron = 100 paise. |
 | Percentages | Basis points (`bps`): 80% = 8000, 4% = 400, 0.5% = 50. |

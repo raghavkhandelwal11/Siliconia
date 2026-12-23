@@ -161,6 +161,24 @@ returned to stock, when a parcel came back undelivered; a refund was lost if the
 payment that arrived late kept both the membership and the returned Electrons; and the creator reward weights in Admin
 settings were ignored.
 
+## Second assessment (23 Dec 2026)
+
+The assessors scored version 2 at **7.9/10**, up from 7.2, and confirmed that every attack that worked before now fails.
+The overall score is the mean of 15 areas. It counts Modularity as 6, from the first, shallower review, not the 8.7 of the detailed one.
+
+| Still open in the report | What we did or need |
+| --- | --- |
+| N1 (new, Low): search slow just after a bulk load | Fixed: the first search after a bulk load refreshes the table's statistics. Text searches at 20,000 products went from 152–199 ms to 10–41 ms |
+| Privacy: internal IDs show when they were made | Fixed for new accounts, orders, payments, returns, issues, reviews, addresses, claims, memberships and grievances. Older rows keep their IDs |
+| P4: slow first visit | Better: the health check opens the home page every 5 minutes. A visit after 5 idle minutes takes about 2.3 s; after longer gaps it took 3 to 5.6 s |
+| E4: images not signed | Built: images are signed from the first merge after this change |
+| Listing.tsx is 544 lines | Fixed: split into five files, the largest 253 lines |
+| Nightly journeys | Not in the report: the admin journey had failed since 22 Dec, because the test did not know about the setup code from T7.4. Repaired |
+| E3: automated deploy off | Owner: create the deploy key and add the GitHub secrets (#92) |
+| E2: no central log store | Owner: Sentry sign-up (#91) |
+| A1: 66 cross-module queries | Next: needs real changes to how checkout, returns and shipping share data. Wrapping the queries in functions would lower the count without separating the modules |
+| L5, A4 (staging), P1, E5, web address | Unchanged: they need the end of the demo, a second server, paid hosting, more people, or the owner's decision |
+
 ## Status of every finding
 
 Checked on 22 Dec 2026 against the code on main, the live site and the results above.
